@@ -419,7 +419,7 @@
         <h2>Info</h2>
         <div class="msg" id="msg">Fajlovi se obrađuju lokalno.</div>
         <div class="msg" id="priceSrcMsg" aria-live="polite">Cene: učitavanje...</div>
-        <div class="msg" id="appVersion">Verzija aplikacije: 2026-11-27 · v21 (istorija projekata preko posrednika, uređaji i pop up šuko iz SketchUp-a)</div>
+        <div class="msg" id="appVersion">Verzija aplikacije: 2026-12-01 · v23 (MiSt Kuhinja projekti sa GitHub-a: cena, .mist, krojna lista; fioka ispod rerne: klizač 500 mm; slepi ugao širi od 600 mm: srednje nogice – iz SketchUp dodatka 1.8.1)</div>
     </section>
 
     <section id="settingsSection" hidden>
@@ -449,6 +449,15 @@
             <button type="button" class="alt" id="ghHistoryRefresh">Osveži istoriju</button>
         </div>
         <p class="msg" id="ghHistoryMsg"></p>
+        <h3 class="price-category">☁ MiSt Kuhinja projekti (telefon · SketchUp)</h3>
+        <p class="msg">Projekti iz aplikacije MiSt Kuhinja (Android) i SketchUp dodatka su u fascikli <b>projekti/</b> istog repozitorijuma (fajlovi .mist). Ovde ih vidiš sa cenom i preuzimaš .mist (za SketchUp) ili krojnu listu sa kantovima (CSV).</p>
+        <div class="rate-line">
+            <select id="mistLista" style="width:min(28em,100%);text-align:left"><option value="">Nema učitanih projekata</option></select>
+            <button type="button" class="alt" id="mistOsvezi">Osveži</button>
+            <button type="button" class="alt" id="mistMist">⬇ .mist</button>
+            <button type="button" class="alt" id="mistCsv">⬇ Krojna lista (CSV)</button>
+        </div>
+        <div id="mistPrikaz" class="msg"></div>
     </section>
 
     <section id="csvRulesSection" hidden>
@@ -2791,7 +2800,7 @@ function obracunElemenata() {
         }
         const addKl = (d, n) => { if (n > 0) Re.kl[d] = (Re.kl[d] || 0) + n; };
         addKl(Number(el.klizac) || 500, fi * k);
-        if (rernaSaFiokom) addKl(450, k);
+        if (rernaSaFiokom) addKl(500, k);
         aq("pinovi", po * 4 * k);
         // Svaki front i svaki front fioke: ručica + 2 šrafa za ručicu, a bez ručica jedan push sistem.
         if (elemRucice) { aq("rucice", (fr + fioke) * k); aq("srucica", (fr + fioke) * 2 * k); }
@@ -3025,7 +3034,7 @@ function uveziSketchUpElemente(data, imeFajla) {
         ELEM_CHECKS.forEach(([k]) => { if (k in e) el[k] = !!e[k]; });
         el.kol = Math.max(1, Math.round(el.kol) || 1);
         if (!el.led) el.ledM = 0;
-        // U modelu se vidi i fioka ispod rerne, a aplikacija je već dodaje uz „Ugradna rerna“ (klizač 450) – ne broji je dvaput.
+        // U modelu se vidi i fioka ispod rerne, a aplikacija je već dodaje uz „Ugradna rerna“ (klizač 500) – ne broji je dvaput.
         if (el.rerna && ELEM_DONJI.includes(el.tip) && el.drawerCount > 0) el.drawerCount -= 1;
         // Ručne izmene okova iz dodatka (štiklirano / količine za 1 kom)
         if (e.okovIzmene && typeof e.okovIzmene === "object" && !Array.isArray(e.okovIzmene)) el.okovIzmene = { ...e.okovIzmene };
@@ -3696,6 +3705,52 @@ syncFolds();
 loadSharedPrices().finally(() => {
     const gs = ghLoad();
     if (gs.owner && gs.repo && gs.token) ghRefreshProjectHistory(gs).catch(() => {});
+});
+
+/* MiSt Kuhinja projekti sa GitHub-a (projekti/*.mist): isti repozitorijum kao cene.json */
+const mistPaketi = new Map();
+async function mistOsvezi() {
+    const c = ghLoad(), msg = $("mistPrikaz");
+    if (!c.owner || !c.repo || !c.token) { msg.textContent = "Upiši korisnika, repozitorijum i token iznad."; return; }
+    msg.textContent = "Učitavam…";
+    try {
+        const r = await fetch(ghApi(c, "projekti"), { headers: ghHeaders(c) });
+        if (r.status === 404) { msg.textContent = "U repozitorijumu još nema fascikle projekti/ (pošalji projekat sa telefona: Projekat → ☁ Pošalji na GitHub)."; return; }
+        if (!r.ok) throw new Error("GitHub " + r.status);
+        const l = (await r.json()).filter(f => f.name.endsWith(".mist"));
+        const sel = $("mistLista"); sel.innerHTML = "";
+        for (const f of l) {
+            const rr = await fetch(ghApi(c, "projekti/" + f.name), { headers: { ...ghHeaders(c), Accept: "application/vnd.github.raw+json" } });
+            if (!rr.ok) continue;
+            const p = await rr.json(); mistPaketi.set(f.name, p);
+            const o = document.createElement("option"); o.value = f.name;
+            o.textContent = `${(p.projekat && p.projekat.naziv) || f.name} · ${(p.sacuvano || "").slice(0, 10)}` + (p.ponuda ? ` · ${Math.round(p.ponuda.ukupno).toLocaleString("sr-RS")} RSD` : "");
+            sel.append(o);
+        }
+        if (!sel.options.length) sel.innerHTML = '<option value="">Nema projekata</option>';
+        mistPrikazi();
+    } catch (e) { msg.textContent = "Nije učitano: " + e.message; }
+}
+function mistPrikazi() {
+    const p = mistPaketi.get($("mistLista").value), msg = $("mistPrikaz");
+    if (!p) { msg.textContent = ""; return; }
+    const esc = s => String(s ?? "").replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+    const din = n => Math.round(n || 0).toLocaleString("sr-RS") + " RSD";
+    const st = (p.ponuda && p.ponuda.stavke) || [];
+    msg.innerHTML = `<b>${esc(p.projekat && p.projekat.naziv)}</b> · ${p.model ? p.model.elementi.length + " elemenata, " + (p.krojnaLista || []).length + " redova krojne liste" : "bez rasporeda"}`
+        + (st.length ? `<table style="width:100%;margin-top:6px">${st.map(x => `<tr><td>${esc(x.naziv)}</td><td style="text-align:right">${esc(x.kol)} ${esc(x.jed)}</td><td style="text-align:right">${din(x.iznos)}</td></tr>`).join("")}<tr><td><b>Ukupno</b></td><td></td><td style="text-align:right"><b>${din(p.ponuda.ukupno)}</b></td></tr></table>` : "")
+        + ((p.ponuda && p.ponuda.napomeneIzrade || []).length ? "<ul>" + p.ponuda.napomeneIzrade.map(n => `<li>${esc(n)}</li>`).join("") + "</ul>" : "");
+}
+function mistPreuzmi(ime, tekst, tip) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([tekst], { type: tip })); a.download = ime; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
+$("mistOsvezi").addEventListener("click", mistOsvezi);
+$("mistLista").addEventListener("change", mistPrikazi);
+$("mistMist").addEventListener("click", () => { const n = $("mistLista").value, p = mistPaketi.get(n); if (p) mistPreuzmi(n, JSON.stringify(p), "application/json"); });
+$("mistCsv").addEventListener("click", () => {
+    const p = mistPaketi.get($("mistLista").value); if (!p || !(p.krojnaLista || []).length) return;
+    const z = v => `"${String(v ?? "").replace(/"/g, '""')}"`, mm = v => Math.round(v * 10);
+    const csv = "\uFEFF" + [["Br.", "Naziv", "Element", "Kom", "Dužina (mm)", "Širina (mm)", "Debljina (mm)", "Materijal", "Kant dužina 1", "Kant dužina 2", "Kant širina 1", "Kant širina 2"].map(z).join(";"),
+        ...p.krojnaLista.map((r, i) => [i + 1, r.naziv, r.element, r.kom, mm(r.duzina), mm(r.sirina), mm(r.debljina), r.materijal, r.kant.d1, r.kant.d2, r.kant.s1, r.kant.s2].map(z).join(";"))].join("\r\n");
+    mistPreuzmi(((p.projekat && p.projekat.naziv) || "kuhinja").replace(/[^\p{L}\p{N}_-]+/gu, "_") + "-krojna-lista.csv", csv, "text/csv;charset=utf-8");
 });
 
 /* Service worker not required in single-file version */
