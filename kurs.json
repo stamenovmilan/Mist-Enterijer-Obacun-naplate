@@ -1,10 +1,10 @@
 {
   "source": "Narodna banka Srbije - zvanični srednji kurs",
   "currency": "EUR",
-  "eurMiddleRate": 117.7475,
-  "date": "14.12.2026",
+  "eurMiddleRate": 117.7693,
+  "date": "15.12.2026",
   "validFrom": "",
   "listNumber": "",
-  "updatedAt": "2026-12-14T09:47:42Z",
+  "updatedAt": "2026-12-15T09:19:15Z",
   "sourceUrl": "https://webappcenter.nbs.rs/ExchangeRateWebApp/ExchangeRate/CurrentMiddleRate"
 }
